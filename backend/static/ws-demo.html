@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>WebSocket realtime demo</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; }
+    pre { background: #111; color: #0f0; padding: 1rem; min-height: 200px; overflow: auto; font-size: 13px; }
+    button { margin-right: 0.5rem; margin-bottom: 0.5rem; }
+    .row { margin-bottom: 1rem; }
+    label { display: block; font-size: 12px; color: #555; }
+    input { width: 100%; padding: 0.4rem; box-sizing: border-box; }
+  </style>
+</head>
+<body>
+  <h1>Realtime demo (no auth)</h1>
+  <p>Connect to <code>/v1/ws</code>, then publish events via <code>POST /v1/demo/publish-message-received</code>.</p>
+
+  <div class="row">
+    <label>WebSocket URL</label>
+    <input id="wsUrl" value="ws://localhost:8000/v1/ws" />
+  </div>
+  <div class="row">
+    <label>Conversation ID (for publish + subscribe)</label>
+    <input id="convId" value="aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee" />
+  </div>
+
+  <button id="connectBtn">Connect</button>
+  <button id="disconnectBtn" disabled>Disconnect</button>
+  <button id="publishBtn" disabled>Publish test message (HTTP)</button>
+
+  <h2>Events</h2>
+  <pre id="log"></pre>
+
+  <script>
+    const logEl = document.getElementById('log');
+    const connectBtn = document.getElementById('connectBtn');
+    const disconnectBtn = document.getElementById('disconnectBtn');
+    const publishBtn = document.getElementById('publishBtn');
+    let ws = null;
+
+    function log(msg) {
+      logEl.textContent = `[${new Date().toISOString()}] ${msg}\n` + logEl.textContent;
+    }
+
+    connectBtn.onclick = () => {
+      const url = document.getElementById('wsUrl').value;
+      ws = new WebSocket(url);
+      ws.onopen = () => {
+        log('CONNECTED');
+        connectBtn.disabled = true;
+        disconnectBtn.disabled = false;
+        publishBtn.disabled = false;
+        const convId = document.getElementById('convId').value;
+        ws.send(JSON.stringify({ type: 'subscribe', conversation_id: convId }));
+      };
+      ws.onmessage = (e) => log('RECV ' + e.data);
+      ws.onerror = () => log('ERROR');
+      ws.onclose = () => {
+        log('CLOSED');
+        connectBtn.disabled = false;
+        disconnectBtn.disabled = true;
+        publishBtn.disabled = true;
+      };
+    };
+
+    disconnectBtn.onclick = () => ws?.close(1000);
+
+    publishBtn.onclick = async () => {
+      const convId = document.getElementById('convId').value;
+      const res = await fetch('http://localhost:8000/v1/demo/publish-message-received', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          conversation_id: convId,
+          content_preview: 'Hello from demo button',
+        }),
+      });
+      const json = await res.json();
+      log('PUBLISHED ' + JSON.stringify(json));
+    };
+  </script>
+</body>
+</html>
